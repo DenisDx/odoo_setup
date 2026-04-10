@@ -13,6 +13,11 @@ set +a
 : "${DOMAIN:?DOMAIN is required in .env}"
 : "${LETSENCRYPT_EMAIL:?LETSENCRYPT_EMAIL is required in .env}"
 
+if [[ -n "${EXTERNAL_CERTIFICATE:-}" ]]; then
+  echo "External certificate mode is active (EXTERNAL_CERTIFICATE is set). Certbot is not used."
+  exit 0
+fi
+
 # Request a production certificate using webroot challenge served by Nginx.
 docker compose run --rm certbot certonly \
   --webroot \

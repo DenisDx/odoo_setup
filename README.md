@@ -67,6 +67,41 @@ Add a host cron task:
 
 This runs `certbot renew` and then reloads Nginx.
 
+## External system certificate
+
+If TLS is already managed on the host (e.g. by a corporate CA or a system-level certbot),
+you can point Nginx directly to those files instead of using the built-in certbot workflow.
+
+### Configuration
+
+1. In `.env`, set `EXTERNAL_CERTIFICATE` to the host directory that contains
+   `fullchain.pem` and `privkey.pem`:
+
+   ```env
+   EXTERNAL_CERTIFICATE=/etc/letsencrypt/live/example.myserver.com
+   ```
+
+2. Restart Nginx so it picks up the new symlinks:
+
+   ```bash
+   docker compose restart nginx
+   ```
+
+3. When `EXTERNAL_CERTIFICATE` is set, `issue-cert.sh` and `renew-certs.sh` exit
+   immediately without touching certbot.
+
+### Automatic reload on cert change (cron)
+
+Add a cron entry that calls `scripts/check-external-cert.sh` on the host. The script
+computes a SHA-256 checksum of `fullchain.pem`; if it differs from the stored value,
+Nginx is reloaded automatically:
+
+```cron
+*/15 * * * * cd /home/denis/odoo && /usr/bin/bash scripts/check-external-cert.sh >> /home/denis/odoo/logs/cert-renew.log 2>&1
+```
+
+The checksum state is stored in `data/external-cert.sha256`.
+
 ## Diagnostic and health commands
 
 General diagnostics:
@@ -129,3 +164,7 @@ Typical backup targets:
 - Do not commit `.env` to Git.
 - Replace placeholder passwords before first production run.
 - Keep host OS and Docker packages updated.
+
+
+# How to use
+initial odoo login: admin:admin
