@@ -1,0 +1,76 @@
+services:
+  db:
+    image: postgres:16
+    container_name: ${COMPOSE_PROJECT_NAME}_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ}
+    volumes:
+      - ${DATA_ROOT}/postgres:/var/lib/postgresql/data
+      - ${LOG_ROOT}/postgres:/var/log/postgresql
+    ports:
+      - "${POSTGRES_BIND_IP}:${POSTGRES_PORT}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  odoo:
+    image: odoo:${ODOO_VERSION}
+    container_name: ${COMPOSE_PROJECT_NAME}_odoo
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      HOST: db
+      PORT: 5432
+      USER: ${POSTGRES_USER}
+      PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ}
+    command:
+      - odoo
+      - --proxy-mode
+      - --db_host=db
+      - --db_port=5432
+      - --db_user=${POSTGRES_USER}
+      - --db_password=${POSTGRES_PASSWORD}
+      - --data-dir=/var/lib/odoo
+    volumes:
+      - ${DATA_ROOT}/odoo:/var/lib/odoo
+      - ${ADDONS_ROOT}:/mnt/extra-addons
+      - ${LOG_ROOT}/odoo:/var/log/odoo
+    expose:
+      - "8069"
+
+  nginx:
+    build:
+      context: ./nginx
+    container_name: ${COMPOSE_PROJECT_NAME}_nginx
+    restart: unless-stopped
+    depends_on:
+      - odoo
+    environment:
+      DOMAIN: ${DOMAIN}
+      ODOO_UPSTREAM: odoo:8069
+      NGINX_CLIENT_MAX_BODY_SIZE: ${NGINX_CLIENT_MAX_BODY_SIZE}
+    ports:
+      - "${NGINX_HTTP_BIND}:${NGINX_HTTP_PORT}:80"
+      - "${NGINX_HTTPS_BIND}:${NGINX_HTTPS_PORT}:443"
+    volumes:
+      - ${DATA_ROOT}/letsencrypt:/etc/letsencrypt
+      - ${DATA_ROOT}/certbot-www:/var/www/certbot
+      - ${LOG_ROOT}/nginx:/var/log/nginx
+      - ${CONFIG_ROOT}/nginx:/etc/nginx/templates:ro
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: ${COMPOSE_PROJECT_NAME}_certbot
+    profiles: ["manual"]
+    volumes:
+      - ${DATA_ROOT}/letsencrypt:/etc/letsencrypt
+      - ${DATA_ROOT}/certbot-www:/var/www/certbot
